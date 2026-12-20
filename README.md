@@ -23,6 +23,19 @@ O painel só facilita a configuração.
   mostrar mensagens na tela, desligar e ligar a TV. As setas, Enter e Backspace do
   teclado também funcionam
 
+## App para Android
+
+A pasta `android/` tem uma versão para celular, que funciona sozinha (sem o PC):
+
+- **Tocar na TV** os vídeos guardados no celular (lista, seletor de arquivos ou
+  “Compartilhar › Mídia na TV” em qualquer app), com pausar, avançar e barra de progresso
+- **Controle remoto** das TVs LG webOS (direcional, volume, canais, apps, entradas,
+  texto, mensagens, ligar e desligar)
+- Continua transmitindo com a tela desligada (Wi‑Fi em modo de baixa latência)
+
+O APK é compilado automaticamente pelo GitHub Actions a cada mudança na pasta `android/`
+(aba **Actions** › **App Android** › artefato `midia-na-tv-apk`).
+
 ## Instalação
 
 Baixe o `.deb` na página de [Releases](../../releases) e instale:
