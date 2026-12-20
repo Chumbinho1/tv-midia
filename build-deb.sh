@@ -2,13 +2,15 @@
 # Gera tv-midia_<versão>_all.deb nesta pasta.
 set -e
 umask 022
-VERSION=1.0.0
+VERSION=1.1.0
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(mktemp -d)
 chmod 755 "$ROOT"
 trap 'rm -rf "$ROOT"' EXIT
 
 install -Dm755 "$HERE/tv_midia.py"                     "$ROOT/usr/share/tv-midia/tv_midia.py"
+install -Dm644 "$HERE/tv_remote.py"                    "$ROOT/usr/share/tv-midia/tv_remote.py"
+install -Dm644 "$HERE/tv_dlna.py"                      "$ROOT/usr/share/tv-midia/tv_dlna.py"
 install -Dm644 "$HERE/packaging/app.tvmidia.Painel.desktop" "$ROOT/usr/share/applications/app.tvmidia.Painel.desktop"
 install -Dm644 "$HERE/packaging/icon.svg"              "$ROOT/usr/share/icons/hicolor/scalable/apps/app.tvmidia.Painel.svg"
 install -Dm644 "$HERE/packaging/rygel-tv.service"      "$ROOT/usr/lib/systemd/user/rygel-tv.service"
@@ -30,7 +32,8 @@ Section: video
 Priority: optional
 Description: Mídia na TV - envie vídeos do PC para a Smart TV
  Painel simples para compartilhar pastas de vídeos (MKV, MP4...) com
- Smart TVs (LG, Samsung, etc.) pela rede usando DLNA (Rygel).
+ Smart TVs (LG, Samsung, etc.) pela rede usando DLNA (Rygel), tocar um
+ vídeo na TV com um clique e controlar TVs LG webOS como um controle remoto.
 CTRL
 cat > "$ROOT/DEBIAN/postinst" <<'POST'
 #!/bin/sh

@@ -16,13 +16,19 @@ O painel só facilita a configuração.
 - Ver a lista de vídeos que a TV vai encontrar
 - Ver quais aparelhos estão assistindo agora
 - Liberar o firewall (UFW) para a rede local com um clique (pede a senha do sistema)
+- **Tocar na TV**: clique em ▶ ao lado de um vídeo e ele começa a tocar na TV, com
+  pausar, avançar/voltar e barra de progresso no computador (qualquer TV DLNA)
+- **Controle remoto** (TVs LG webOS): setas, OK, voltar, início, volume, mudo, canais,
+  play/pausa, abrir apps (Netflix, YouTube…), trocar entrada HDMI, digitar texto na TV,
+  mostrar mensagens na tela, desligar e ligar a TV. As setas, Enter e Backspace do
+  teclado também funcionam
 
 ## Instalação
 
 Baixe o `.deb` na página de [Releases](../../releases) e instale:
 
 ```bash
-sudo apt install ./tv-midia_1.0.0_all.deb
+sudo apt install ./tv-midia_1.1.0_all.deb
 ```
 
 Depois, abra **Mídia na TV** no menu de aplicativos.
@@ -37,6 +43,19 @@ Rygel, são instaladas automaticamente.
 3. Na TV, abra o app **Media Player** (ou aperte **Input** no controle).
 4. Escolha o servidor com o nome que aparece no painel e navegue até o vídeo.
 5. No player da TV, use **Opções** para trocar a faixa de áudio e a legenda.
+
+### Controle remoto (LG)
+
+Na aba **Controle**, clique em **Procurar TV** › **Conectar** e aceite o pedido que
+aparece na tela da TV (só na primeira vez). Para ligar a TV pelo app, ative
+**Ligar via Wi‑Fi** nas configurações da TV.
+
+### Travando? Dicas de rede
+
+Vídeos 1080p precisam de 8 a 20 Mbit/s estáveis. No Wi‑Fi de 2,4 GHz, com o PC e a TV
+os dois sem fio, isso costuma não ser suficiente. O que mais ajuda, em ordem:
+ligar o PC (ou a TV) no roteador por cabo, usar a rede de 5 GHz, aproximar os aparelhos
+do roteador.
 
 > A TV reproduz o arquivo direto, sem conversão. MKV com H.264/H.265 e áudio AAC/AC3
 > funciona na maioria das TVs LG.
@@ -54,10 +73,13 @@ O arquivo `tv-midia_<versão>_all.deb` é gerado na pasta do projeto.
 | Arquivo | O que é |
 |---|---|
 | `tv_midia.py` | O aplicativo (Python + GTK 4 + libadwaita) |
+| `tv_dlna.py` | “Tocar na TV”: descoberta, servidor de streaming e controle DLNA |
+| `tv_remote.py` | Controle remoto LG webOS (WebSocket/SSAP, sem dependências) |
 | `packaging/` | Atalho do menu, ícone e serviço systemd do usuário |
 | `build-deb.sh` | Script que monta o `.deb` |
 
-A configuração fica em `~/.config/rygel.conf`. O serviço é `rygel-tv.service`
+A configuração fica em `~/.config/rygel.conf`; a TV pareada, em `~/.config/tv-midia/tv.json`.
+O “Tocar na TV” usa a porta TCP 8201. O serviço é `rygel-tv.service`
 (`systemctl --user status rygel-tv`).
 
 ## Licença
