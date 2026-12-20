@@ -1,0 +1,48 @@
+name: App Android
+
+on:
+  push:
+    paths:
+      - "android/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Chave de assinatura
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/tvmidia.p12"
+            echo "TVMIDIA_KEYSTORE=$RUNNER_TEMP/tvmidia.p12" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Sem chave definitiva (segredo ANDROID_KEYSTORE_B64): usando chave temporária"
+          fi
+
+      - name: Compilar o APK
+        env:
+          TVMIDIA_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          TVMIDIA_VERSION_CODE: ${{ github.run_number }}
+          TVMIDIA_VERSION_NAME: "1.0.${{ github.run_number }}"
+        run: gradle -p android assembleRelease --no-daemon --stacktrace
+
+      - run: cp android/app/build/outputs/apk/release/app-release.apk midia-na-tv.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: midia-na-tv-apk
+          path: midia-na-tv.apk
