@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Mídia na TV
+Comment=Assista aos vídeos do computador na sua Smart TV pela rede
+Exec=tv-midia
+Icon=app.tvmidia.Painel
+Terminal=false
+Categories=AudioVideo;Video;Network;GTK;
+Keywords=tv;dlna;lg;samsung;mkv;video;streaming;transmitir;
+StartupNotify=true

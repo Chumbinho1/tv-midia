@@ -1,0 +1,10 @@
+[Unit]
+Description=Mídia na TV (servidor DLNA Rygel)
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/rygel
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
