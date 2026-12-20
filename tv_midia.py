@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Mídia na TV — painel para controlar o servidor DLNA (Rygel) que envia vídeos para a TV."""
 import configparser
+import json
 import os
 import subprocess
 import sys
@@ -14,6 +15,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tv_convert  # noqa: E402
 import tv_dlna  # noqa: E402
 import tv_remote  # noqa: E402
 from tv_dlna import STREAM_PORT  # noqa: E402
@@ -26,6 +28,42 @@ FIREWALL_FLAG = os.path.join(STATE_DIR, "firewall-liberado")
 PORT = 8200
 VIDEO_EXT = {".mkv", ".mp4", ".avi", ".m4v", ".mov", ".webm", ".ts", ".wmv", ".mpg", ".mpeg"}
 MAX_VIDEOS_PER_FOLDER = 300
+SETTINGS_FILE = os.path.expanduser("~/.config/tv-midia/settings.json")
+WIFI_CONF = "/etc/NetworkManager/conf.d/tv-midia-wifi-powersave-off.conf"
+
+
+def load_settings():
+    try:
+        with open(SETTINGS_FILE) as f:
+            return {"use_light": True, **json.load(f)}
+    except (OSError, ValueError):
+        return {"use_light": True}
+
+
+def save_settings(d):
+    os.makedirs(os.path.dirname(SETTINGS_FILE), exist_ok=True)
+    with open(SETTINGS_FILE, "w") as f:
+        json.dump(d, f, indent=2)
+
+
+def wifi_status(iface):
+    """(economia_ligada, sinal_dBm, taxa_envio) do Wi‑Fi, ou None se não for Wi‑Fi."""
+    code, out, _ = run("/usr/sbin/iw", "dev", iface, "get", "power_save")
+    if code:
+        return None
+    ps = "on" in out.lower()
+    _, link, _ = run("/usr/sbin/iw", "dev", iface, "link")
+    sig = rate = None
+    for line in link.splitlines():
+        line = line.strip()
+        try:
+            if line.startswith("signal:"):
+                sig = int(line.split()[1])
+            elif line.startswith("tx bitrate:"):
+                rate = float(line.split()[2])
+        except (IndexError, ValueError):
+            pass
+    return ps, sig, rate
 
 
 def run(*cmd):
@@ -176,6 +214,11 @@ class Window(Adw.ApplicationWindow):
         self._polling = False
         self._seek_pending = None
         self._duration = 0
+        self.settings = load_settings()
+        self.video_widgets = {}       # caminho -> (linha, botão converter, rótulo de progresso)
+        self.converter = tv_convert.Converter(
+            on_progress=lambda src, f: GLib.idle_add(self.on_convert_progress, src, f),
+            on_done=lambda src, ok, msg: GLib.idle_add(self.on_convert_done, src, ok, msg))
 
         self.toasts = Adw.ToastOverlay()
         self.view = Adw.ToolbarView()
@@ -243,6 +286,31 @@ class Window(Adw.ApplicationWindow):
         self.fw_btn.connect("clicked", self.on_firewall)
         self.fw_row.add_suffix(self.fw_btn)
         ctl.add(self.fw_row)
+
+        opt = Adw.PreferencesGroup(
+            title="Transmissão sem travar",
+            description="Para Wi‑Fi fraco: otimize o Wi‑Fi e use a versão leve dos vídeos (botão ⇣ ao lado de cada um)")
+        page.add(opt)
+        self.wifi_row = Adw.ActionRow(title="Wi‑Fi do computador", icon_name="network-wireless-symbolic")
+        self.wifi_btn = Gtk.Button(label="Otimizar", valign=Gtk.Align.CENTER, css_classes=["suggested-action"])
+        self.wifi_btn.connect("clicked", self.on_wifi_optimize)
+        self.wifi_row.add_suffix(self.wifi_btn)
+        opt.add(self.wifi_row)
+        self.light_row = Adw.SwitchRow(
+            title="Usar versão leve no ▶",
+            subtitle="Quando existir, toca a cópia em 720p (≈ 4× menos rede) em vez do original")
+        self.light_row.set_active(self.settings.get("use_light", True))
+        self.light_row.connect("notify::active", self.on_light_toggle)
+        opt.add(self.light_row)
+        self.cache_row = Adw.ActionRow(title="Versões leves salvas", icon_name="drive-harddisk-symbolic")
+        stop_btn = Gtk.Button(icon_name="process-stop-symbolic", tooltip_text="Cancelar conversões",
+                              valign=Gtk.Align.CENTER, css_classes=["flat"])
+        stop_btn.connect("clicked", lambda *_: (self.converter.cancel_all(), self.toast("Conversões canceladas")))
+        clear_btn = Gtk.Button(label="Apagar", valign=Gtk.Align.CENTER)
+        clear_btn.connect("clicked", self.on_clear_light)
+        self.cache_row.add_suffix(stop_btn)
+        self.cache_row.add_suffix(clear_btn)
+        opt.add(self.cache_row)
 
         self.dev_group = Adw.PreferencesGroup(title="Aparelhos assistindo agora")
         page.add(self.dev_group)
@@ -503,7 +571,28 @@ class Window(Adw.ApplicationWindow):
             self.fw_btn.set_css_classes(["suggested-action"])
         else:
             self.fw_row.set_subtitle("A TV não consegue acessar até liberar (pede sua senha)")
+        self.refresh_optimize()
         self.refresh_devices()
+
+    def refresh_optimize(self):
+        iface, _, _ = network_info()
+        st = wifi_status(iface) if iface else None
+        if st is None:
+            self.wifi_row.set_subtitle("Conectado por cabo — ótimo!")
+            self.wifi_btn.set_visible(False)
+        else:
+            ps, sig, rate = st
+            quality = ("" if sig is None else
+                       f"sinal {'bom' if sig >= -55 else 'regular' if sig >= -67 else 'fraco'} ({sig} dBm)")
+            extra = f", {rate:.0f} Mbit/s" if rate else ""
+            if ps:
+                self.wifi_row.set_subtitle(f"Economia de energia LIGADA: causa travamentos · {quality}{extra}")
+                self.wifi_btn.set_visible(True)
+            else:
+                self.wifi_row.set_subtitle(f"Otimizado · {quality}{extra}")
+                self.wifi_btn.set_visible(False)
+        size = tv_convert.cache_size()
+        self.cache_row.set_subtitle(human_size(size) if size else "Nenhuma ainda — use o botão ⇣ ao lado de um vídeo")
 
     def refresh_devices(self):
         peers = set()
@@ -668,12 +757,18 @@ class Window(Adw.ApplicationWindow):
         for r in self.video_rows:
             self.video_group.remove(r)
         self.video_rows = []
+        self.video_widgets = {}
         total = 0
         for folder, vids in result:
             total += len(vids)
             exp = Adw.ExpanderRow(title=GLib.markup_escape_text(os.path.basename(folder.rstrip("/")) or folder),
                                   subtitle=f"{len(vids)} vídeo(s)", icon_name="folder-videos-symbolic")
             exp.set_expanded(0 < len(vids) <= 12)
+            if vids and not tv_convert.is_light(vids[0][0]):
+                all_btn = Gtk.Button(icon_name="folder-download-symbolic", valign=Gtk.Align.CENTER,
+                                     tooltip_text="Criar versão leve de todos desta pasta", css_classes=["flat"])
+                all_btn.connect("clicked", lambda _b, vs=vids: self.convert_many([v[0] for v in vs]))
+                exp.add_suffix(all_btn)
             for full, rel, size in vids:
                 sub = os.path.dirname(rel)
                 row = Adw.ActionRow(title=GLib.markup_escape_text(os.path.basename(rel)),
@@ -684,6 +779,15 @@ class Window(Adw.ApplicationWindow):
                 play = Gtk.Button(icon_name="media-playback-start-symbolic", tooltip_text="Tocar na TV",
                                   valign=Gtk.Align.CENTER, css_classes=["circular", "suggested-action"])
                 play.connect("clicked", lambda _b, p=full: self.play_on_tv(p))
+                if not tv_convert.is_light(full):
+                    prog = Gtk.Label(css_classes=["caption", "dim-label", "numeric"])
+                    conv = Gtk.Button(icon_name="folder-download-symbolic", valign=Gtk.Align.CENTER,
+                                      css_classes=["circular", "flat"])
+                    conv.connect("clicked", lambda _b, p=full: self.convert_many([p]))
+                    row.add_suffix(prog)
+                    row.add_suffix(conv)
+                    self.video_widgets[full] = (row, conv, prog)
+                    self.update_video_row(full)
                 row.add_suffix(play)
                 exp.add_row(row)
             self.video_group.add(exp)
@@ -691,6 +795,95 @@ class Window(Adw.ApplicationWindow):
         self.video_group.set_description(
             f"{total} vídeo(s). Clique em ▶ para tocar direto na TV." if total
             else "Nenhum vídeo encontrado nas pastas compartilhadas.")
+
+    # ================================================================ versão leve
+    def update_video_row(self, path, frac=None):
+        w = self.video_widgets.get(path)
+        if not w:
+            return
+        _row, conv, prog = w
+        if self.converter.busy(path):
+            conv.set_visible(False)
+            prog.set_visible(True)
+            prog.set_label(f"convertendo {int(frac * 100)}%" if frac is not None
+                           else ("convertendo…" if path == self.converter.current else "na fila"))
+        elif tv_convert.light_version(path):
+            conv.set_visible(False)
+            prog.set_visible(True)
+            prog.set_label("✔ versão leve")
+        else:
+            conv.set_visible(True)
+            conv.set_tooltip_text("Criar versão leve (720p): trava muito menos no Wi‑Fi")
+            prog.set_visible(False)
+
+    def convert_many(self, paths):
+        added = [p for p in paths if self.converter.add(p)]
+        for p in paths:
+            self.update_video_row(p)
+        if added:
+            self.toast(f"Convertendo {len(added)} vídeo(s) para a versão leve. Leva uns minutos cada.")
+        else:
+            self.toast("Esses vídeos já têm versão leve")
+
+    def on_convert_progress(self, src, frac):
+        self.update_video_row(src, frac)
+
+    def on_convert_done(self, src, ok, msg):
+        name = os.path.splitext(os.path.basename(src))[0]
+        if ok:
+            self.toast(f"Versão leve pronta: {name}")
+            if tv_convert.CACHE_DIR not in self.cfg.folders:
+                self.cfg.folders = self.cfg.folders + [tv_convert.CACHE_DIR]
+                self.cfg.save()
+                self.restart_if_running()
+                self.render_folders()
+        elif msg != "cancelado":
+            self.toast(f"Falha ao converter {name}: {msg}")
+        for p in list(self.video_widgets):
+            self.update_video_row(p)
+        self.refresh_optimize()
+        if self.converter.current is None:
+            self.scan_videos()
+
+    def on_light_toggle(self, row, _p):
+        self.settings["use_light"] = row.get_active()
+        save_settings(self.settings)
+
+    def on_clear_light(self, _b):
+        dlg = Adw.AlertDialog(heading="Apagar as versões leves?",
+                              body="Os vídeos originais não são afetados. Dá para criar de novo quando quiser.")
+        dlg.add_response("cancel", "Cancelar")
+        dlg.add_response("clear", "Apagar")
+        dlg.set_response_appearance("clear", Adw.ResponseAppearance.DESTRUCTIVE)
+
+        def resp(_d, r):
+            if r != "clear":
+                return
+            self.converter.cancel_all()
+            tv_convert.clear_cache()
+            self.toast("Versões leves apagadas")
+            self.refresh_optimize()
+            self.scan_videos()
+        dlg.connect("response", resp)
+        dlg.present(self)
+
+    def on_wifi_optimize(self, _b):
+        iface, _, _ = network_info()
+        script = (f"printf '[connection]\nwifi.powersave = 2\n' > {WIFI_CONF} && "
+                  f"/usr/sbin/iw dev {iface} set power_save off")
+        self.wifi_btn.set_sensitive(False)
+
+        def done(res):
+            code, _, err = res
+            self.wifi_btn.set_sensitive(True)
+            if code == 0:
+                self.toast("Economia de energia do Wi‑Fi desligada")
+            elif code in (126, 127):
+                self.toast("Cancelado")
+            else:
+                self.toast(f"Não deu: {err or code}")
+            self.refresh_optimize()
+        self.bg(lambda: run("pkexec", "/bin/sh", "-c", script), done)
 
     # ================================================================ tocar na TV (DLNA)
     def find_renderer(self):
@@ -718,6 +911,10 @@ class Window(Adw.ApplicationWindow):
 
     def play_on_tv(self, path):
         title = os.path.splitext(os.path.basename(path))[0]
+        light = tv_convert.light_version(path) if self.settings.get("use_light", True) else None
+        if light:
+            path = light
+            title += " (leve)"
         self.toast(f"Enviando “{title}” para a TV…")
         if not self.firewall_ok():
             self.toast("Se a TV não tocar, clique em “Liberar acesso da TV” na aba Vídeos")

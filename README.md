@@ -28,7 +28,7 @@ O painel só facilita a configuração.
 Baixe o `.deb` na página de [Releases](../../releases) e instale:
 
 ```bash
-sudo apt install ./tv-midia_1.1.0_all.deb
+sudo apt install ./tv-midia_1.2.0_all.deb
 ```
 
 Depois, abra **Mídia na TV** no menu de aplicativos.
@@ -50,12 +50,20 @@ Na aba **Controle**, clique em **Procurar TV** › **Conectar** e aceite o pedid
 aparece na tela da TV (só na primeira vez). Para ligar a TV pelo app, ative
 **Ligar via Wi‑Fi** nas configurações da TV.
 
-### Travando? Dicas de rede
+### Travando? “Transmissão sem travar”
 
-Vídeos 1080p precisam de 8 a 20 Mbit/s estáveis. No Wi‑Fi de 2,4 GHz, com o PC e a TV
-os dois sem fio, isso costuma não ser suficiente. O que mais ajuda, em ordem:
-ligar o PC (ou a TV) no roteador por cabo, usar a rede de 5 GHz, aproximar os aparelhos
-do roteador.
+Vídeos 1080p precisam de 8 a 20 Mbit/s estáveis, o que um Wi‑Fi de 2,4 GHz fraco nem
+sempre entrega. O app tem duas ajudas:
+
+- **Otimizar Wi‑Fi**: desliga a economia de energia do Wi‑Fi do computador, que no Linux
+  vem ligada e pode atrasar cada pacote em centenas de milissegundos.
+- **Versão leve**: o botão ⇣ ao lado de um vídeo (ou da pasta) cria uma cópia em 720p
+  com ≈ 2–3 Mbit/s, mantendo os áudios, as legendas e as fontes. O ▶ passa a tocar essa
+  cópia. Num i3 de 12ª geração, um episódio de 23 min fica pronto em uns 4 minutos.
+  As cópias ficam em `~/.local/share/tv-midia/Versões leves`, que também aparece no
+  Media Player da TV.
+
+Se puder, ligar o PC ou a TV por cabo, ou usar a rede de 5 GHz, ajuda ainda mais.
 
 > A TV reproduz o arquivo direto, sem conversão. MKV com H.264/H.265 e áudio AAC/AC3
 > funciona na maioria das TVs LG.
@@ -74,6 +82,7 @@ O arquivo `tv-midia_<versão>_all.deb` é gerado na pasta do projeto.
 |---|---|
 | `tv_midia.py` | O aplicativo (Python + GTK 4 + libadwaita) |
 | `tv_dlna.py` | “Tocar na TV”: descoberta, servidor de streaming e controle DLNA |
+| `tv_convert.py` | “Versão leve”: conversão para 720p com ffmpeg, em fila |
 | `tv_remote.py` | Controle remoto LG webOS (WebSocket/SSAP, sem dependências) |
 | `packaging/` | Atalho do menu, ícone e serviço systemd do usuário |
 | `build-deb.sh` | Script que monta o `.deb` |

@@ -2,7 +2,7 @@
 # Gera tv-midia_<versão>_all.deb nesta pasta.
 set -e
 umask 022
-VERSION=1.1.0
+VERSION=1.2.0
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(mktemp -d)
 chmod 755 "$ROOT"
@@ -11,6 +11,7 @@ trap 'rm -rf "$ROOT"' EXIT
 install -Dm755 "$HERE/tv_midia.py"                     "$ROOT/usr/share/tv-midia/tv_midia.py"
 install -Dm644 "$HERE/tv_remote.py"                    "$ROOT/usr/share/tv-midia/tv_remote.py"
 install -Dm644 "$HERE/tv_dlna.py"                      "$ROOT/usr/share/tv-midia/tv_dlna.py"
+install -Dm644 "$HERE/tv_convert.py"                   "$ROOT/usr/share/tv-midia/tv_convert.py"
 install -Dm644 "$HERE/packaging/app.tvmidia.Painel.desktop" "$ROOT/usr/share/applications/app.tvmidia.Painel.desktop"
 install -Dm644 "$HERE/packaging/icon.svg"              "$ROOT/usr/share/icons/hicolor/scalable/apps/app.tvmidia.Painel.svg"
 install -Dm644 "$HERE/packaging/rygel-tv.service"      "$ROOT/usr/lib/systemd/user/rygel-tv.service"
@@ -26,7 +27,7 @@ Version: $VERSION
 Architecture: all
 Maintainer: Midia na TV <noreply@localhost>
 Installed-Size: $SIZE
-Depends: python3, python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1, rygel, pkexec, iproute2, xdg-user-dirs
+Depends: python3, python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1, rygel, pkexec, iproute2, xdg-user-dirs, ffmpeg, iw
 Recommends: ufw
 Section: video
 Priority: optional
