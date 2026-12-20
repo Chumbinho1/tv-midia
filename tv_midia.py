@@ -22,6 +22,7 @@ from tv_dlna import STREAM_PORT  # noqa: E402
 
 APP_ID = "app.tvmidia.Painel"
 SERVICE = "rygel-tv.service"
+GUARD = "tv-midia-guard.service"
 CONF = os.path.expanduser("~/.config/rygel.conf")
 STATE_DIR = os.path.expanduser("~/.local/share/tv-midia")
 FIREWALL_FLAG = os.path.join(STATE_DIR, "firewall-liberado")
@@ -215,6 +216,11 @@ class Window(Adw.ApplicationWindow):
         self._seek_pending = None
         self._duration = 0
         self.settings = load_settings()
+        if not self.settings.get("guard_initialized"):
+            run("systemctl", "--user", "daemon-reload")
+            if run("systemctl", "--user", "enable", "--now", GUARD)[0] == 0:
+                self.settings["guard_initialized"] = True
+                save_settings(self.settings)
         self.video_widgets = {}       # caminho -> (linha, botão converter, rótulo de progresso)
         self.converter = tv_convert.Converter(
             on_progress=lambda src, f: GLib.idle_add(self.on_convert_progress, src, f),
@@ -276,6 +282,11 @@ class Window(Adw.ApplicationWindow):
         self.auto_row = Adw.SwitchRow(title="Ligar junto com o computador")
         self.auto_row.connect("notify::active", self.on_autostart)
         ctl.add(self.auto_row)
+        self.lid_row = Adw.SwitchRow(
+            title="Continuar com a tampa fechada",
+            subtitle="O notebook não suspende enquanto a TV assiste ou um vídeo converte")
+        self.lid_row.connect("notify::active", self.on_lid_toggle)
+        ctl.add(self.lid_row)
         self.name_row = Adw.EntryRow(title="Nome que aparece na TV", show_apply_button=True)
         self.name_row.set_text(self.cfg.name)
         self.name_row.connect("apply", self.on_name)
@@ -545,7 +556,16 @@ class Window(Adw.ApplicationWindow):
         active = self.service_active()
         self.on_row.set_active(active)
         self.auto_row.set_active(self.service_enabled())
+        guard_on = run("systemctl", "--user", "is-active", GUARD)[1] == "active"
+        self.lid_row.set_active(guard_on)
         self._busy = False
+        if guard_on:
+            holding = "Mídia na TV" in run("systemd-inhibit", "--list", "--no-pager")[1]
+            self.lid_row.set_subtitle(
+                "Agora: segurando a suspensão (pode fechar a tampa)" if holding else
+                "Nada transmitindo agora: a tampa funciona normal até a TV começar a assistir")
+        else:
+            self.lid_row.set_subtitle("Desligado: fechar a tampa suspende e corta a transmissão")
 
         _, ip, _ = network_info()
         if active:
@@ -635,6 +655,18 @@ class Window(Adw.ApplicationWindow):
             return
         run("systemctl", "--user", "enable" if row.get_active() else "disable", SERVICE)
         self.toast("Vai ligar junto com o computador" if row.get_active() else "Não vai mais ligar sozinho")
+
+    def on_lid_toggle(self, row, _p):
+        if self._busy:
+            return
+        on = row.get_active()
+        code, _, err = run("systemctl", "--user", "enable" if on else "disable", "--now", GUARD)
+        if code:
+            self.toast(f"Erro: {err}")
+        else:
+            self.toast("Pode fechar a tampa enquanto a TV assiste" if on
+                       else "Fechar a tampa volta a suspender sempre")
+        self.refresh_status()
 
     def on_name(self, row):
         name = row.get_text().strip()

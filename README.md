@@ -28,7 +28,7 @@ O painel só facilita a configuração.
 Baixe o `.deb` na página de [Releases](../../releases) e instale:
 
 ```bash
-sudo apt install ./tv-midia_1.2.0_all.deb
+sudo apt install ./tv-midia_1.3.0_all.deb
 ```
 
 Depois, abra **Mídia na TV** no menu de aplicativos.
@@ -63,6 +63,14 @@ sempre entrega. O app tem duas ajudas:
   As cópias ficam em `~/.local/share/tv-midia/Versões leves`, que também aparece no
   Media Player da TV.
 
+### Tampa fechada
+
+Com **Continuar com a tampa fechada** ligado (padrão), o notebook não suspende
+enquanto a TV estiver assistindo ou um vídeo estiver sendo convertido, mesmo com a
+tampa fechada. Uns 3 minutos depois que a transmissão termina, tudo volta ao normal.
+Se a bateria cair para 10%, ele libera a suspensão para proteger o notebook. Funciona
+mesmo com o app fechado (serviço `tv-midia-guard`).
+
 Se puder, ligar o PC ou a TV por cabo, ou usar a rede de 5 GHz, ajuda ainda mais.
 
 > A TV reproduz o arquivo direto, sem conversão. MKV com H.264/H.265 e áudio AAC/AC3
@@ -83,6 +91,7 @@ O arquivo `tv-midia_<versão>_all.deb` é gerado na pasta do projeto.
 | `tv_midia.py` | O aplicativo (Python + GTK 4 + libadwaita) |
 | `tv_dlna.py` | “Tocar na TV”: descoberta, servidor de streaming e controle DLNA |
 | `tv_convert.py` | “Versão leve”: conversão para 720p com ffmpeg, em fila |
+| `tv_guard.py` | Vigia que impede a suspensão só durante a transmissão |
 | `tv_remote.py` | Controle remoto LG webOS (WebSocket/SSAP, sem dependências) |
 | `packaging/` | Atalho do menu, ícone e serviço systemd do usuário |
 | `build-deb.sh` | Script que monta o `.deb` |
